@@ -4,13 +4,14 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { charactersIn } from './decode.mjs';
 
 const [, , OUT, MONTH, STAMP = ''] = process.argv;
 const MULTI = new Set([114, 121, 129, 150, 154, 155]);
 // What the site shows, what NHTSA weighs when two years fit, and what its by-model facts are matched on
 const KEEP = new Set([1, 3, 4, 5, 9, 11, 12, 13, 14, 15, 18, 21, 24, 25, 28, 31, 33, 34, 36, 37, 38, 39, 41, 42, 60, 63, 64, 65, 66, 71, 72, 75, 77, 79, 86, 109, 110, 111, 112, 114, 116, 117, 118, 126, 129, 135, 145, 146, 155, 190]);
-const EXTRA = new Set([15, 25, 41, 37, 42, 63, 135, 145, 146, 190, 18, 13, 9, 24, 5, 64, 34, 110, 114, 126]);
+const EXTRA = new Set([15, 25, 41, 37, 42, 63, 135, 145, 146, 190, 18, 13, 9, 24, 5, 64, 34, 110, 114, 126, 129]);
 
 async function* rows(select) {
   const psql = spawn('docker', ['exec', process.env.DB_CONTAINER, 'psql', '-X', '-U', 'postgres', '-d', 'vpic', '-v', 'ON_ERROR_STOP=1', '-v', 'FETCH_COUNT=20000', '-tA', '-c', select], { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -202,8 +203,11 @@ for (const [id, wmi, type, truck, available, maker, typeName, makeIds] of wmis) 
   sizes.push([small, wmi, json.length]);
 }
 sizes.sort((a, b) => b[0] - a[0]);
-const about = { month: MONTH, stamp: STAMP, built: new Date().toISOString(), makers: wmis.length, patterns: count };
+// A fingerprint of NHTSA's own decode rules, so the audit notices if they change
+const rules = (await all(`select to_json(pg_get_functiondef(p.oid) || ';') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='vpic' and p.prokind in ('f','p') order by proname`)).join('');
+const about = { month: MONTH, stamp: STAMP, built: new Date().toISOString(), makers: wmis.length, patterns: count, rules: createHash('sha256').update(rules.replace(/\s/g, '')).digest('hex') };
 writeFileSync(`${OUT}/v1/about.json`, JSON.stringify(about));
+writeFileSync(`${OUT}/v1/makers.json`, JSON.stringify(wmis.map(([, wmi]) => wmi.toUpperCase()).sort()));
 writeFileSync(`${OUT}/.nojekyll`, '');
 console.log(about);
 console.log(`${wmis.length} files, ${(bytes / 1e6).toFixed(1)} MB, ${(packed / 1e6).toFixed(1)} MB sent compressed`);

@@ -13,15 +13,31 @@ If anything fails, the site keeps the last good data and an issue is opened here
 
 To run it by hand: **Actions → Update from NHTSA → Run workflow**.
 
+## What happens every month
+
+On the 22nd, an audit checks the live site from the outside and adds the result to the issue called **Monthly audit log**. It looks at:
+
+- **Current data.** Is the site on NHTSA's newest database, and is the daily check still running?
+- **The files customers use.** About 1,500 VINs, half of them truck and trailer makers a shop sees, read from the published files and compared with NHTSA's live lookup.
+- **Vehicles we know.** Trucks and trailers in `test/known.txt` whose year and make are certain. This catches mistakes NHTSA makes too.
+- **NHTSA's rules.** Has NHTSA changed how it decodes since ours was written?
+- **The website's copy.** Is the decoder on willetruck.com still the one tested here?
+
+If something needs a look, it opens a separate issue. To run it by hand: **Actions → Monthly audit → Run workflow**.
+
+This repo is public, so never add a customer's VIN to it.
+
 ## What's in here
 
 | | |
 |---|---|
 | `src/decode.mjs` | Reads a VIN from the files. The website has its own copy (`wts-vin-decode.js`), so an update here never changes code on the live site, only data. |
 | `src/build.mjs` | Makes the files from NHTSA's database |
-| `src/sample.mjs`, `src/compare.mjs` | The check against NHTSA |
+| `src/sample.mjs`, `src/check.mjs`, `src/compare.mjs` | The check against NHTSA before publishing |
+| `src/audit.mjs` | The monthly audit |
 | `scripts/` | Finds, downloads and questions NHTSA's database |
 | `test/vins.txt` | Real VINs that are always checked |
+| `test/known.txt` | Vehicles whose year and make are certain |
 | `reference/` | NHTSA's own decode instructions, which `decode.mjs` follows |
 
 ## What NHTSA's data can't tell you

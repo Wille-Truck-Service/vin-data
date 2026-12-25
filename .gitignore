@@ -1,3 +1,6 @@
 site/
+audit-*/
 vins.txt
+!test/vins.txt
 answers.jsonl
+report.md
