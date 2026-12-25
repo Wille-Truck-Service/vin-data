@@ -56,7 +56,7 @@ const schemas = new Map();
 let count = 0;
 for await (const [id, schema, key, element, code, date] of rows(`select json_build_array(id, vinschemaid, keys, elementid, attributeid, extract(epoch from coalesce(updatedon, createdon))) from vpic.pattern order by id`)) {
   count += 1;
-  if (!schemas.has(schema)) schemas.set(schema, { keys: new Map(), others: new Set(), valid: [] });
+  if (!schemas.has(schema)) schemas.set(schema, { keys: new Map(), counted: new Map(), others: new Set(), valid: [] });
   const entry = schemas.get(schema);
   const { decode, secret } = elements.get(element);
   if (!entry.others.has(`v${key}`)) {
@@ -69,13 +69,17 @@ for await (const [id, schema, key, element, code, date] of rows(`select json_bui
   if (!decode || secret || [26, 27, 29, 39].includes(element)) continue;
   if (!entry.keys.has(key)) entry.keys.set(key, []);
   if (KEEP.has(element)) entry.keys.get(key).push([element, code, date, id]);
+  else if (!['', 'Not Applicable'].includes(named(element, code))) {
+    if (!entry.counted.has(key)) entry.counted.set(key, new Set());
+    entry.counted.get(key).add(element);
+  }
 }
 
 const engines = new Map();
 for (const [name, element, code, date] of await all(`select json_build_array(lower(trim(em.name)), p.elementid, p.attributeid, extract(epoch from coalesce(p.updatedon,p.createdon))) from vpic.enginemodel em join vpic.enginemodelpattern p on p.enginemodelid=em.id order by coalesce(p.updatedon,p.createdon) desc, p.id`)) {
   if (!KEEP.has(element)) continue;
   if (!engines.has(name)) engines.set(name, []);
-  engines.get(name).push([element, named(element, code)]);
+  engines.get(name).push([element, named(element, code), date]);
 }
 
 // Facts kept by model, year and body rather than by VIN
@@ -84,7 +88,7 @@ const byPattern = new Map();
 for (const [pattern, key, element, code, date] of await all(`select json_build_array(vspecschemapatternid, iskey, elementid, attributeid, extract(epoch from coalesce(updatedon,createdon))) from vpic.vehiclespecpattern`)) {
   if (!byPattern.has(pattern)) byPattern.set(pattern, { needs: [], gives: [] });
   if (key) byPattern.get(pattern).needs.push([element, code]);
-  else if (EXTRA.has(element)) byPattern.get(pattern).gives.push([element, code, Math.round(date / 86400)]);
+  else if (EXTRA.has(element)) byPattern.get(pattern).gives.push([element, code, date]);
 }
 for (const [pattern, make, type, model, years] of await all(`select json_build_array(sp.id, s.makeid::text, s.vehicletypeid, vm.modelid::text, (select json_agg(y.year) from vpic.vehiclespecschema_year y where y.vehiclespecschemaid=s.id))
   from vpic.vehiclespecschema s join vpic.vspecschemapattern sp on sp.schemaid=s.id join vpic.vehiclespecschema_model vm on vm.vehiclespecschemaid=s.id where not coalesce(s.tobeqced,false)`)) {
@@ -141,7 +145,7 @@ for (const [id, wmi, type, truck, available, maker, typeName, makeIds] of wmis) 
   // Lowest pattern number first, so ties fall the way NHTSA's do
   const ordered = [...list].filter(([schema]) => schemas.has(schema)).sort(([a], [b]) => a - b);
   file.s = ordered.map(([schema, years]) => {
-    const { keys: found, valid } = schemas.get(schema);
+    const { keys: found, counted, valid } = schemas.get(schema);
     const entry = { y: years, c: Array.from(valid, (set) => (set ? [...set].join('') : '')), p: [] };
     if (held.has(schema)) entry.q = 1;
     else {
@@ -160,7 +164,7 @@ for (const [id, wmi, type, truck, available, maker, typeName, makeIds] of wmis) 
           } else at = value(named(element, code));
           flat.push(element, at, dateAt.get(date));
         }
-        entry.p.push([keyAt(key), flat]);
+        entry.p.push(counted.has(key) ? [keyAt(key), flat, [...counted.get(key)]] : [keyAt(key), flat]);
       }
     }
     return entry;
@@ -170,7 +174,7 @@ for (const [id, wmi, type, truck, available, maker, typeName, makeIds] of wmis) 
   const used = {};
   for (const text of [...values.keys()]) {
     const name = typeof text === 'string' ? text.trim().toLowerCase() : '';
-    if (engines.has(name)) used[name] = engines.get(name).map(([element, name2]) => [element, value(name2)]);
+    if (engines.has(name)) used[name] = engines.get(name).map(([element, name2, date]) => [element, value(name2), date]);
   }
   if (Object.keys(used).length > 0) file.e = used;
 

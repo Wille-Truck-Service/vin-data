@@ -46,14 +46,14 @@ for (const line of readFileSync(KEY, 'utf8').split('\n')) {
       const label = wrong.includes('29') ? 'year choice' : NAMES[element];
       misses[label] = (misses[label] || 0) + (label === 'year choice' ? 1 / wrong.length : 1);
       examples[label] = examples[label] || [];
-      if (examples[label].length < 6) examples[label].push(`${vin} ours "${result.best.answer[element] ?? ''}" theirs "${(theirs[element] || []).join(' | ')}"`);
+      if (examples[label].length < 12) examples[label].push(`${vin} ours "${result.best.answer[element] ?? ''}" theirs "${(theirs[element] || []).join(' | ')}"`);
     });
   }
 }
 const percent = ((total - clean) / total) * 100;
 console.log(`${total} VINs checked, ${clean} the same as NHTSA (${(100 - percent).toFixed(2)}%)`);
 console.log(`${both} could be two years; ${years} where we rank the years differently, ${secondHelps} of the misses match on the other year we show`);
-Object.entries(misses).sort((a, b) => b[1] - a[1]).forEach(([label, n]) => console.log(`${String(Math.round(n)).padStart(6)}  ${label}\n        ${(examples[label] || []).slice(0, 4).join('\n        ')}`));
+Object.entries(misses).sort((a, b) => b[1] - a[1]).forEach(([label, n]) => console.log(`${String(Math.round(n)).padStart(6)}  ${label}\n        ${(examples[label] || []).slice(0, 12).join('\n        ')}`));
 if (percent > Number(ALLOWED)) {
   console.error(`Too many differences (${percent.toFixed(2)}%, allowed ${ALLOWED}%). Nothing gets published.`);
   process.exit(1);
