@@ -3,7 +3,8 @@
    preference, same choice of model year. The build checks it against NHTSA's procedure every month.
 
    One difference on purpose: when the year letter could mean two years 30 years apart, both are returned
-   in `years`, so the page can ask instead of guessing. `best` is the one NHTSA would pick.
+   in `years`, so the page can ask instead of guessing. `best` is the one NHTSA would pick. A VIN with no
+   year in it, as on a glider, comes back with year null.
 
    Runs in browsers and Node, with nothing to install. */
 
@@ -38,7 +39,7 @@ export function checkDigit(vin) {
    heavier trucks and trailers don't, so theirs can be either of two. */
 export function yearsOf(vin, file, today = new Date()) {
   const place = YEAR_LETTERS.indexOf(vin[9]);
-  if (vin.length < 10 || place < 0) return { years: [], sure: false };
+  if (vin.length < 10 || place < 0) return { years: [null], sure: true }; // no year in it, as on gliders
   const limit = new Date(Date.UTC(today.getUTCFullYear() + 2, today.getUTCMonth(), today.getUTCDate())).getUTCFullYear();
   let year = 2010 + place;
   let sure = false;
@@ -121,22 +122,26 @@ function readYear(file, vin, year) {
   const digits = text.replace(/\d/g, '#');
   const items = []; // [element, value index, priority, date, key, order]
   const keys = new Set();
+  const more = new Set(); // facts we don't publish, which NHTSA still counts when it ranks two years
+  let matched = false;
   const valid = [];
 
   file.s.forEach((schema, order) => {
-    const from = schema.y.filter(([a, b]) => year >= a && year <= b).map(([a]) => a);
+    const from = schema.y.filter(([a, b]) => year === null || (year >= a && year <= b)).map(([a]) => a);
     if (from.length === 0) return;
     const priority = Math.max(...from);
     (schema.c || []).forEach((characters, place) => {
       if (characters) valid[place] = (valid[place] || '') + characters;
     });
     if (schema.q) return; // still being checked by NHTSA: counts for the error check only
-    schema.p.forEach(([k, rows]) => {
+    schema.p.forEach(([k, rows, others = []]) => {
       const key = file.k[k];
       const direct = matches(key, text);
       const formula = !direct && key.includes('#') && !key.includes('[') && matches(key, digits);
       if (!direct && !formula) return;
-      if (rows.length === 0) keys.add(key);
+      if (rows.length === 0 || others.length > 0) keys.add(key);
+      if (others.length > 0) matched = true;
+      others.forEach((element) => more.add(element));
       for (let i = 0; i < rows.length; i += 3) {
         const value = formula ? { text: text.slice(key.indexOf('#'), key.lastIndexOf('#') + 1) } : rows[i + 1];
         items.push([rows[i], value, formula ? 100 : priority, rows[i + 2], key, order]);
@@ -152,7 +157,7 @@ function readYear(file, vin, year) {
   const source = {}; // how strongly each size is held, to pick which one the others are worked out from
   const text4 = (value) => (typeof value === 'object' ? value.text : file.v[value]);
   let model = null;
-  let patterns = 0;
+  let patterns = more.size;
   items.forEach(([element, value, priority, date, key]) => {
     if (MULTI.has(element)) {
       notes[element] = notes[element] || new Set();
@@ -171,11 +176,11 @@ function readYear(file, vin, year) {
 
   const engine = file.e && answer[18] !== undefined && file.e[answer[18].trim().toLowerCase()];
   if (engine) {
-    engine.forEach(([element, value], list) => {
+    engine.forEach(([element, value, date]) => {
       if (MULTI.has(element)) (notes[element] = notes[element] || new Set()).add(file.v[value]);
       else if (!(element in answer)) {
         answer[element] = file.v[value];
-        source[element] = [50, -list];
+        source[element] = [50, date];
         patterns += 1;
       }
     });
@@ -185,7 +190,7 @@ function readYear(file, vin, year) {
   else if (file.k1 !== undefined) answer[26] = file.v[file.k1];
   answer[39] = file.t;
   answer[27] = file.n;
-  answer[29] = String(year);
+  if (year !== null) answer[29] = String(year);
 
   SIZES.filter(([from]) => Number(answer[from]))
     .sort(([a], [b]) => source[b][0] - source[a][0] || source[b][1] - source[a][1])
@@ -199,7 +204,7 @@ function readYear(file, vin, year) {
     const same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
     const extra = {};
     file.x[model].forEach(([years, needs, gives]) => {
-      if (years && !years.includes(year)) return;
+      if (years && year !== null && !years.includes(year)) return;
       if (!needs.every(([element, value]) => answer[element] !== undefined && same(answer[element], file.v[value]))) return;
       gives.forEach(([element, value, date]) => {
         if (element in answer && !MULTI.has(element)) return;
@@ -220,7 +225,7 @@ function readYear(file, vin, year) {
   });
 
   const errors = [];
-  if (items.length === 0) errors.push(8);
+  if (items.length === 0 && !matched) errors.push(8);
   else {
     const last = vin.length < 14 ? vin.length : wmiOf(vin).length === 6 ? 11 : 14;
     const wrong = [];
@@ -232,9 +237,10 @@ function readYear(file, vin, year) {
     if (wrong.length === 1) {
       const [place, allowed] = wrong[0];
       const options = [...new Set(allowed)];
+      const ending = vin[2] === '9' ? /^.{14}\d{3}$/ : /^.{12}\d{5}$/; // the last places have to be numbers
       const works = options.filter((c) => {
         const fixed = vin.slice(0, place - 1) + c + vin.slice(place);
-        return fixed.length === 17 && fixed[8] === checkDigit(fixed);
+        return fixed[8] === checkDigit(fixed) && ending.test(fixed);
       });
       errors.push(options.length === 1 ? 2 : works.length === 1 ? 3 : 4);
     }
@@ -248,6 +254,8 @@ function readYear(file, vin, year) {
     const unread = [4, 5, 6, 7, 8, 11].filter((place) => place <= vin.length && !(used[place - 4] || '').includes(vin[place - 1]));
     if (unread.length > 0) errors.push(14);
   }
+
+  if (year === null) errors.push(11);
 
   let weight = 0;
   Object.keys(answer).forEach((element) => {

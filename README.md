@@ -6,7 +6,7 @@ NHTSA's vehicle database (vPIC), split into small files so a web page can read a
 
 1. **Look.** About 3 AM Central, a job checks whether NHTSA has posted a new database. They do about once a month. If there's nothing new, it stops.
 2. **Build.** It downloads the database and splits it into one file per manufacturer code (the first three characters of a VIN).
-3. **Check.** It reads 5,000 VINs with our code and with NHTSA's own decoder. If more than 1% differ, or manufacturers go missing, nothing is published.
+3. **Check.** It reads 20,000 VINs, different ones each time, with our code and with NHTSA's own decoder. If more than 0.5% differ, or manufacturers go missing, nothing is published.
 4. **Publish.** The files go to `https://wille-truck-service.github.io/vin-data/v1/`.
 
 If anything fails, the site keeps the last good data and an issue is opened here.
