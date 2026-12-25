@@ -81,13 +81,13 @@ jobs:
         run: bash scripts/nhtsa.sh load "$MONTH"
       - name: Split it into one file per manufacturer
         run: node src/build.mjs site "$MONTH" "$STAMP"
-      - name: Ask NHTSA's own decoder about 5,000 VINs
+      - name: Ask NHTSA's own decoder about 20,000 VINs, different ones each run
         run: |
-          node src/sample.mjs site 5000 "$MONTH" > vins.txt
+          node src/sample.mjs site 20000 "$MONTH-$GITHUB_RUN_ID" > vins.txt
           bash scripts/answers.sh vins.txt answers.jsonl
       - name: Compare our answers with NHTSA's
         shell: bash
-        run: node src/compare.mjs site answers.jsonl 1 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: node src/compare.mjs site answers.jsonl 0.5 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Make sure nothing went missing
         shell: bash
         run: |
