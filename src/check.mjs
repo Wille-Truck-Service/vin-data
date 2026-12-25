@@ -13,7 +13,8 @@ const norm = (text) => {
   if (/^-?[\d.]+$/.test(text) && !Number.isNaN(Number(text))) return String(Math.round(Number(text) * 1000) / 1000);
   return String(text).trim().replace(/\s+/g, ' ').replace(/ ;/g, ';');
 };
-const parts = (text) => [...new Set(text.split('; ').filter((part) => part && part !== 'Not Applicable'))].sort().join('; ');
+// NHTSA joins several notes with commas in one place and semicolons in another
+const parts = (text) => [...new Set(text.split(/[;,]\s+/).filter((part) => part && part !== 'Not Applicable'))].sort().join('; ');
 
 /* anyCase: NHTSA's live lookup sometimes has names in tidier capitals than the database it posts */
 export function check(folder, answers, { anyCase = false } = {}) {
