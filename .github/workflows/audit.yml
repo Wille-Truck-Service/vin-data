@@ -1,0 +1,55 @@
+name: Monthly audit
+
+on:
+  schedule:
+    - cron: '23 10 22 * *' # the 22nd, about 4:23 AM Central, after NHTSA's mid-month update
+  workflow_dispatch:
+  pull_request:
+    paths: ['src/**', 'test/**', '.github/workflows/audit.yml']
+
+permissions:
+  contents: read
+  actions: write
+  issues: write
+
+jobs:
+  audit:
+    name: Audit the live data
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run the checks
+        id: audit
+        shell: bash
+        run: |
+          if node src/audit.mjs report.md; then echo "good=true" >> "$GITHUB_OUTPUT"; else echo "good=false" >> "$GITHUB_OUTPUT"; fi
+          [ -s report.md ] || printf "### The audit itself didn't finish\n" > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          printf '\n[Full run](%s)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >> report.md
+      - name: Add it to the log
+        if: github.event_name != 'pull_request'
+        run: |
+          title="Monthly audit log"
+          log=$(gh issue list --state open --search "$title in:title" --json number,title --jq "[.[] | select(.title == \"$title\")][0].number // empty")
+          if [ -z "$log" ]; then
+            gh issue create --title "$title" --assignee NAVIWILLETRUCKSERVICE --body "Each month's audit is added here as a comment. Keep this issue open."
+            sleep 5
+            log=$(gh issue list --state open --json number,title --jq "[.[] | select(.title == \"$title\")][0].number")
+          fi
+          gh issue comment "$log" --body-file report.md
+      - name: Open an issue if something needs a look
+        if: github.event_name != 'pull_request' && steps.audit.outputs.good != 'true'
+        run: gh issue create --title "The monthly audit found something ($(date -u +%Y-%m))" --assignee NAVIWILLETRUCKSERVICE --body-file report.md
+      - name: Show a failed audit as failed
+        if: steps.audit.outputs.good != 'true'
+        run: exit 1
+      - name: Keep the schedules switched on
+        # GitHub turns off a schedule after 60 quiet days; this resets that
+        if: always() && github.event_name == 'schedule'
+        run: |
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/audit.yml/enable"
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"

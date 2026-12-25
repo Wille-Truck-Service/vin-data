@@ -1,0 +1,20 @@
+# Vehicles whose year and make are known for sure, from public sale listings.
+# The audit fails if one stops coming back right. VIN, year, make
+# This repo is public: never add a customer's VIN.
+1GRAA0625FT602206, 2015, Great Dane
+1GRAA9622PB001282, 1993, Great Dane
+1GRAA06231W002050, 2001, Great Dane
+1GRAA06237G343564, 2007, Great Dane
+1GRAA96224K258504, 2004, Great Dane
+1JJV532B0HL022427, 2017, Wabash
+1JJV532B3BL382752, 2011, Wabash
+1JJV532B9DL761192, 2013, Wabash
+1UYVS25392P772507, 2002, Utility
+1UYVS25338U332308, 2008, Utility
+16V3F4123P6205438, 2023, Big Tex
+16VGX2528K6082385, 2019, Big Tex
+1XPBD49X6LD679594, 2020, Peterbilt
+1XPBDP9X2HD371332, 2017, Peterbilt
+1XPBDP9X7KD268124, 2019, Peterbilt
+1XPBDP9X3ND776028, 2022, Peterbilt
+1XPBD49X8PD816735, 2023, Peterbilt

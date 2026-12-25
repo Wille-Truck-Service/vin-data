@@ -1,7 +1,7 @@
 /* Makes a list of VINs to check ourselves on: the real ones in test/vins.txt, plus made-up ones that cover
    every kind of vehicle in the published files. node src/sample.mjs <folder> <how many> <seed> */
 import { readdirSync, readFileSync } from 'node:fs';
-import { charactersIn, checkDigit } from './decode.mjs';
+import { charactersIn, checkDigit, wmiOf } from './decode.mjs';
 
 const [, , OUT, COUNT, SEED = '1'] = process.argv;
 let state = [...SEED].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -16,7 +16,8 @@ const LETTERS = 'ABCDEFGHJKLMNPRSTVWXY123456789';
 const CHARS = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789';
 
 const vins = new Set(readFileSync(new URL('../test/vins.txt', import.meta.url), 'utf8').split('\n').map((line) => line.split('#')[0].trim()).filter(Boolean));
-const names = readdirSync(`${OUT}/v1`).filter((name) => name !== 'about.json').map((name) => name.slice(0, -5));
+const names = readdirSync(`${OUT}/v1`).filter((name) => !['about.json', 'makers.json'].includes(name)).map((name) => name.slice(0, -5));
+for (const vin of vins) if (!names.includes(wmiOf(vin))) vins.delete(vin);
 const cache = new Map();
 // Trucks, trailers, cars and vans get most of the checks; motorcycles are a large share of the files
 while (vins.size < Number(COUNT)) {
