@@ -1,0 +1,138 @@
+name: Update from NHTSA
+
+on:
+  schedule:
+    - cron: '17 9 * * *' # every day, about 3:17 AM Central (4:17 in summer)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if NHTSA has nothing new
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['src/**', 'scripts/**', 'test/**', '.github/workflows/update.yml']
+  pull_request:
+    paths: ['src/**', 'scripts/**', 'test/**', '.github/workflows/update.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-${{ github.ref }}
+
+env:
+  SITE: https://wille-truck-service.github.io/vin-data/v1/about.json
+
+jobs:
+  look:
+    name: Anything new?
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      month: ${{ steps.look.outputs.month }}
+      stamp: ${{ steps.look.outputs.stamp }}
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: look
+        shell: bash
+        env:
+          ASKED: ${{ github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.force) }}
+        run: |
+          month=$(bash scripts/nhtsa.sh month)
+          stamp=$(bash scripts/nhtsa.sh stamp "$month")
+          have=$(curl -fsS --retry 3 --max-time 30 "$SITE" | jq -r '.month + " " + .stamp' || echo nothing)
+          build=false
+          if [ "$ASKED" = true ] || [ "$have" != "$month $stamp" ]; then build=true; fi
+          { echo "month=$month"; echo "stamp=$stamp"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+          { echo "NHTSA has: $month ($stamp)"; echo; echo "We have: $have"; echo; echo "Rebuild: $build"; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the daily check switched on
+        # GitHub turns off a schedule after 60 quiet days; this resets that
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
+
+  build:
+    name: Build and check against NHTSA
+    needs: look
+    if: needs.look.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: vpic
+          POSTGRES_INITDB_ARGS: --lc-collate=C
+        options: --shm-size 1g --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      MONTH: ${{ needs.look.outputs.month }}
+      STAMP: ${{ needs.look.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: echo "DB_CONTAINER=${{ job.services.db.id }}" >> "$GITHUB_ENV"
+      - name: Load NHTSA's database
+        run: bash scripts/nhtsa.sh load "$MONTH"
+      - name: Split it into one file per manufacturer
+        run: node src/build.mjs site "$MONTH" "$STAMP"
+      - name: Ask NHTSA's own decoder about 5,000 VINs
+        run: |
+          node src/sample.mjs site 5000 "$MONTH" > vins.txt
+          bash scripts/answers.sh vins.txt answers.jsonl
+      - name: Compare our answers with NHTSA's
+        shell: bash
+        run: node src/compare.mjs site answers.jsonl 1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Make sure nothing went missing
+        shell: bash
+        run: |
+          now=$(jq .makers site/v1/about.json)
+          before=$(curl -fsS --retry 3 --max-time 30 "$SITE" | jq .makers || echo 0)
+          echo "Manufacturers: $now (was $before)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$now" -ge 13000 ] && [ $((now * 100)) -ge $((before * 98)) ]
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+
+  publish:
+    name: Publish
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  tell-us:
+    name: Open an issue if it failed
+    needs: [look, build, publish]
+    if: failure() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          title="The NHTSA update didn't go through"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          open=$(gh issue list --state open --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "It happened again: $run"
+          else
+            gh issue create --title "$title" --assignee NAVIWILLETRUCKSERVICE --body "The site keeps using the last good data, so customers won't notice. What went wrong: $run"
+          fi
