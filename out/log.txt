@@ -1,0 +1,34 @@
+month=2026_12
+{
+  month: '2026_12',
+  stamp: '',
+  built: '2026-12-25T00:18:56.846Z',
+  makers: 13074,
+  patterns: 1690007
+}
+13074 files, 65.0 MB, 20.5 MB sent compressed
+largest (compressed): 1FT 154k/708k, 1FM 140k/640k, 1FD 139k/648k, JH2 133k/508k, MLH 126k/483k, 9C2 119k/455k, 1HF 119k/457k, JSA 114k/500k, RLH 110k/418k, LAL 108k/411k, LM4 107k/467k, LM1 99k/427k
+typical (median): [ 487, '1F9610', 810 ]
+
+real	0m18.715s
+user	0m12.430s
+sys	0m2.297s
+
+real	1m41.670s
+user	0m0.319s
+sys	0m0.355s
+5001 VINs checked, 4990 the same as NHTSA (99.78%)
+3701 could be two years; 6 where we rank the years differently, 6 of the misses match on the other year we show
+     6  year choice
+        3BPDGRT79LFGX9818 ours "372" theirs "520"
+        3BPDGRT79LFGX9818 ours "1990" theirs "2020"
+        3BPDGRT79LFGX9818 ours "Air" theirs ""
+        3BPDGRT79LFGX9818 ours "" theirs "Class 8: 33,001 lb and above (14,969 kg and above)"
+     3  cc
+        49H1ZXYB6JMAB2668 ours "14600" theirs "14633.648"
+        49HTAXYA2FYDP5822 ours "14600" theirs "14633.648"
+        4VETKBCD5WWVR5192 ours "14600" theirs "14633.648"
+     1  not found
+        1NKDGGGG80J211240
+     1  note
+        LREKC5RS7HU0V1678 ours "Curb Weight: 3,961-4,261 lbs" theirs "Curb Weight: 3,647-3,683 lbs"
