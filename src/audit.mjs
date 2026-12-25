@@ -113,7 +113,8 @@ async function group(what, makers, count) {
   if (missing.length > makers.length * 0.1) throw new Error(`${missing.length} of ${makers.length} files are missing from the site`);
   const seed = `${process.env.GITHUB_RUN_ID || Date.now()}`;
   const vins = run('node', 'src/sample.mjs', folder, String(count), seed).split('\n');
-  const { total, same, shown, shownMisses } = check(folder, await askNhtsa(vins));
+  const { total, same, shown, shownMisses, misses: all } = check(folder, await askNhtsa(vins), { anyCase: true });
+  Object.entries(all).forEach(([label, list]) => console.log(`  ${list.length} ${label}, such as ${list.slice(0, 3).join(' / ')}`));
   const found = `${total} VINs against NHTSA's live lookup: ${percent(shown, total)}% match on what customers see, ${percent(same, total)}% on everything`;
   if (total < count * 0.9) look(what, `NHTSA only answered ${total} of ${count}`);
   else if (percent(shown, total) < LEAST) look(what, `${found}. Under ${LEAST}%.`);
@@ -126,7 +127,11 @@ await step('Shop trucks and trailers', async () => {
   misses.push(...(await group('Shop trucks and trailers', [...new Set([...SHOP, ...real.map(wmiOf)])], 750)));
 });
 await step('Every other maker', async () => {
-  const all = await (await get(`${SITE}makers.json`)).json().catch(() => null);
+  if (about.month && !about.rules) {
+    aside('Every other maker', 'Checked from the next rebuild on');
+    return;
+  }
+  const all = await (await get(`${SITE}makers.json`)).json();
   const pick = all.filter((maker) => !SHOP.includes(maker)).sort(() => Math.random() - 0.5).slice(0, 300);
   misses.push(...(await group('Every other maker', pick, 750)));
 });

@@ -15,7 +15,9 @@ const norm = (text) => {
 };
 const parts = (text) => [...new Set(text.split('; ').filter((part) => part && part !== 'Not Applicable'))].sort().join('; ');
 
-export function check(folder, answers) {
+/* anyCase: NHTSA's live lookup sometimes has names in tidier capitals than the database it posts */
+export function check(folder, answers, { anyCase = false } = {}) {
+  const same = (a, b) => (anyCase ? a.toLowerCase() === b.toLowerCase() : a === b);
   const files = new Map();
   const result = { total: 0, same: 0, shown: 0, twoYears: 0, misses: {}, shownMisses: [] };
   const note = (label, example) => {
@@ -49,7 +51,7 @@ export function check(folder, answers) {
       FACTS.filter((fact) => {
         const ours = norm(one.answer[fact]);
         const them = theirs[fact] || [];
-        return NOTES.has(fact) ? parts(ours) !== parts(them.join('; ')) : ours !== (them[0] || '');
+        return NOTES.has(fact) ? !same(parts(ours), parts(them.join('; '))) : !same(ours, them[0] || '');
       });
     const wrong = differs(read.best);
     if (wrong.length === 0) result.same += 1;
