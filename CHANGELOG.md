@@ -9,4 +9,4 @@ What changed in how this works, newest first. New data from NHTSA isn't listed h
 | Dec 24, 2026 | First version: NHTSA's database, refreshed daily | Read a VIN without asking NHTSA each time | [#1](https://github.com/Wille-Truck-Service/vin-data/pull/1) |
 
 ## Housekeeping
-Dec 26, 2026: finished branches deleted. `build` (666fecb), `exact-match` (7b1e42f) and `monthly-audit` (d67cc55) are already in `main`. `trial` (03fa428) held a test build.
+Dec 26, 2026: finished branches that can be deleted. `build` (666fecb), `exact-match` (7b1e42f) and `monthly-audit` (d67cc55) are already in `main`. `trial` (03fa428) held a test build.
