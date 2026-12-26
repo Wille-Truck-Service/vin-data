@@ -38,6 +38,7 @@ This repo is public, so never add a customer's VIN to it.
 | `scripts/` | Finds, downloads and questions NHTSA's database |
 | `test/vins.txt` | Real VINs that are always checked |
 | `test/known.txt` | Vehicles whose year and make are certain |
+| `CHANGELOG.md` | What changed in how this works |
 | `reference/` | NHTSA's own decode instructions, which `decode.mjs` follows |
 
 ## What NHTSA's data can't tell you
