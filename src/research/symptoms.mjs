@@ -1,0 +1,30 @@
+/* Symptoms looked for in what owners and makers wrote to NHTSA: [id, name, words].
+   A complaint or bulletin counts when its text has the words. It's a plain word search, nothing is guessed. */
+export const SYMPTOMS = [
+  ['wobble', 'Death wobble', /death[ -]?wobbl|(?:front end|steering|wheel)[^.]{0,60}(?:violent|uncontroll)[^.]{0,30}(?:shak|wobbl|oscillat)|(?:violent|uncontroll)\w*[^.]{0,20}(?:shak|wobbl|oscillat)\w*[^.]{0,60}(?:front end|steering|wheel)/i],
+  ['wander', 'Wandering or loose steering', /\bwander(?:s|ed|ing)?\b|(?:loose|sloppy|excessive play)[^.]{0,20}steering|steering[^.]{0,25}(?:loose|sloppy|excessive play)|pull(?:s|ed|ing)? (?:hard |sharply |strongly )?to the (?:left|right)/i],
+  ['hardsteer', 'Hard steering or lost power steering', /(?:los[ts]|lost|loss of|no) (?:the |all )?power (?:assist(?:ed)? )?steering|power steering[^.]{0,25}(?:fail|went out|quit|lost)|steering[^.]{0,20}(?:lock(?:ed|s|ing)? up|stiff|very hard|hard to turn)/i],
+  ['shake', 'Vibration or shaking', /\bvibrat|\bshudder|\bshak(?:e|es|ing)\b/i],
+  ['stall', 'Stalling', /\bstall(?:s|ed|ing)?\b|engine (?:shut|shuts|died|dies|quit|cut)(?:ting)?(?: (?:off|down|out))?|(?:shut|shuts|shutting) (?:itself )?(?:off|down) while (?:driving|in motion)/i],
+  ['power', 'Loss of power or limp mode', /los(?:s|t|es|ing) (?:of |all |engine )?(?:motive |drive |engine )?power\b(?! steering| window| brake)|reduced (?:engine )?power|limp (?:home |in )?mode|\bderat|no acceleration|lack of power/i],
+  ['nostart', "Hard start or won't start", /\bno[ -]start|(?:wo ?n.?t|will not|would not|wouldn.?t|did not|didn.?t|does not|doesn.?t|fail(?:s|ed)? to|not able to|unable to) (?:re)?start\b|hard (?:to )?start|(?:long|extended) crank|crank(?:s|ed)?,? (?:but )?no start/i],
+  ['rough', 'Rough running or misfire', /\bmisfir|rough(?:ly)? (?:idl|run)|idl(?:e|es|ing) rough|run(?:s|ning)? rough|\bsurg(?:e|es|ed|ing)\b[^.]{0,30}(?:idle|engine|rpm)/i],
+  ['light', 'Check engine light', /check engine|malfunction indicator|\bMIL\b|\bCEL\b|service engine soon|\bDTC/i],
+  ['injector', 'Injectors or high-pressure fuel pump', /\binjector|high[ -]pressure (?:fuel )?pump|\bHPFP\b|\bCP[ -]?[34](?:\.\d)?\b|(?:metal|debris|shavings)[^.]{0,30}fuel (?:system|rail|tank|line)/i],
+  ['fuelleak', 'Fuel leak or fuel smell', /(?:fuel|gas|gasoline|diesel)[^.]{0,20}(?:leak|smell|odor|fumes)|(?:leak|smell|odor)\w*[^.]{0,15}(?:of |like )?(?:fuel|gas(?:oline)?|diesel)\b/i],
+  ['turbo', 'Turbocharger', /\bturbo(?:charger|s)?\b(?![ -]?diesel)/i],
+  ['exhaust', 'Exhaust filter, DEF or regeneration', /\bDPF\b|\bDEF\b|\bNOx\b|\bregen(?:erat|s\b|\b)|particulate filter|diesel exhaust fluid|\bSCR\b/i],
+  ['overheat', 'Overheating', /over[ -]?heat|(?:engine|coolant) temp(?:erature)?[^.]{0,25}(?:high|hot|rose|spik)/i],
+  ['coolant', 'Coolant leak or loss', /(?:coolant|antifreeze|radiator|water pump)[^.]{0,25}(?:leak|loss|losing|low)|(?:leak|los)\w*[^.]{0,12}(?:coolant|antifreeze)|head gasket/i],
+  ['oil', 'Oil leak or oil use', /\boil\b[^.]{0,20}(?:leak|consum|burn|usage)|(?:leak|consum|burn|us)ing[^.]{0,10}\boil\b|low oil pressure/i],
+  ['smoke', 'Smoke or fire', /\bsmok(?:e|ed|ing)\b|caught (?:on )?fire|\bflames?\b|\bburst into\b/i],
+  ['shift', 'Harsh, late or slipping shifts', /(?:harsh|hard|rough|late|delayed|erratic|jerk\w*|clunk\w*)[^.]{0,20}(?:shift|engag|downshift|upshift)|(?:shift|downshift|upshift)\w*[^.]{0,20}(?:harsh|hard|rough|late|erratic|jerk|clunk|violent)|transmission[^.]{0,25}slip|slip\w*[^.]{0,15}(?:gear|transmission)/i],
+  ['gear', 'Pops out of gear or rolls away', /(?:pop|jump|slip|fell|fall)\w* out of (?:gear|park)|roll(?:ed|s|ing)? ?away|(?:not|won.?t) (?:stay|hold) in park/i],
+  ['fourwd', 'Four-wheel drive or transfer case', /transfer case|\b4 ?wd\b|\b4x4\b[^.]{0,30}(?:engag|inoperative|not work|fail)|four[ -]wheel drive[^.]{0,30}(?:engag|inoperative|not work|fail)/i],
+  ['brakes', 'Soft pedal or poor braking', /brake pedal[^.]{0,40}(?:floor|soft|spongy|hard|low)|(?:los[ts]|lost|loss of|no|lack of) (?:all |the )?brak(?:e|es|ing)\b|brakes? (?:fail|failed|did not|didn.?t|would not)|brake line[^.]{0,25}(?:rust|corro|burst|leak|rupt)/i],
+  ['noise', 'Grinding, clunking or whining', /\bgrind(?:s|ing)?\b|\bclunk|\bwhin(?:e|es|ing)\b|\bknocking\b|\bpopping (?:noise|sound)/i],
+  ['rust', 'Rust or corrosion', /\brust|\bcorro(?:de|ded|sion|ding)/i],
+  ['electric', 'Dead battery or electrical trouble', /dead battery|battery (?:drain|dies|died|keeps dying)|parasitic|(?:electrical|dash(?:board)?|instrument (?:cluster|panel))[^.]{0,30}(?:short|fail|went (?:dark|black|out)|lost power|flicker)/i],
+  ['camera', 'Backup camera', /(?:back[ -]?up|rear ?view|reverse|rear) camera/i],
+];
+export const symptomsIn = (text) => SYMPTOMS.flatMap(([id, , words]) => (words.test(text) ? [id] : []));

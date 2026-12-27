@@ -1,0 +1,27 @@
+name: Research data from NHTSA
+
+on:
+  push:
+    branches: [research]
+    paths: ['src/research/**', 'scripts/research-files.sh', '.github/workflows/research.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash scripts/research-files.sh nhtsa
+      - shell: bash
+        run: |
+          set -o pipefail
+          node --max-old-space-size=13000 src/research/build.mjs nhtsa out FORD,RAM,DODGE,CHEVROLET,GMC,ISUZU,FREIGHTLINER,INTERNATIONAL,TOYOTA | tee log.txt
+          du -sh out | tee -a log.txt
+      - shell: bash
+        run: |
+          for u in "https://www.nhtsa.gov/?nhtsaId=10214123" "https://www.nhtsa.gov/recalls?nhtsaId=22V880000" "https://api.nhtsa.gov/safetyIssues/byNhtsaId?filter=nhtsaId&filterValue=10214123&name=manufacturerCommunications" "https://api.nhtsa.gov/safetyIssues/byNhtsaId?nhtsaId=10214123" "https://static.nhtsa.gov/odi/tsbs/2022/MC-10214123-0001.pdf" "https://static.nhtsa.gov/odi/tsbs/2022/MC-10214123-9999.pdf" "https://static.nhtsa.gov/odi/tsbs/2021/MC-10201598-0001.pdf" "https://static.nhtsa.gov/odi/tsbs/2021/MC-10201598-9999.pdf" "https://static.nhtsa.gov/odi/tsbs/2018/MC-10136612-9999.pdf" "https://static.nhtsa.gov/odi/tsbs/2018/MC-10136612-0001.pdf"; do echo "== $u"; curl -sS -m 30 -o body -w '%{http_code} %{content_type} %{size_download}\n' "$u"; file -b body | cut -c1-80; grep -q PDF <(head -c 5 body) || head -c 1500 body; echo; done > links.txt 2>&1 || true
+          mv log.txt links.txt out/ && cd out && git init -q -b research-preview && git add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Test data" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-preview
