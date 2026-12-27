@@ -75,6 +75,12 @@ export function nameOf(rawMake, rawModel) {
     } else {
       const half = model.match(/^([CK])(?:\/K)?[ -]?([1-3]500)(?: PICKUP)?$/);
       if (half) model = `${half[1]}${half[2]}`;
+      // Kodiak and TopKick are the names on the C4500 to C8500
+      const medium = model.match(/^(?:(?:KODIAK|TOPKICK) )?C?([4-8]500)$/);
+      if (medium && (model.startsWith('C') || /KODIAK|TOPKICK/.test(model))) {
+        model = `C${medium[1]}`;
+        wider.push(make === 'GMC' ? 'TOPKICK' : 'KODIAK', 'C SERIES');
+      }
     }
     return done();
   }
@@ -85,6 +91,12 @@ export function nameOf(rawMake, rawModel) {
       if (truck[2] && truck[2] !== 'EV') wider.push(truck[1]);
       wider.push(`${model[0]}-SERIES`);
     } else if (/^[NFHTW][- ]SERIES$/.test(model)) model = `${model[0]}-SERIES`;
+    return done();
+  }
+  if (make === 'FREIGHTLINER') {
+    if (/\bM2\b/.test(model) && !/^EM2/.test(model)) model = 'M2';
+    else if (/^(?:(?:NEW|CLASSIC) )?CASCADIA/.test(model)) model = 'CASCADIA';
+    else model = model.replace(/^FL-?(\d\d)\b.*$/, 'FL$1');
     return done();
   }
   if (make === 'INTERNATIONAL') {

@@ -23,7 +23,5 @@ jobs:
           du -sh out | tee -a log.txt
       - shell: bash
         run: |
-          for y in 1995 1999 2002 2006 2010 2013 2015 2016 2017 2018 2019 2020 2021 2022 2023 2024 2025 2026; do cat nhtsa/TSBS_RECEIVED_*.txt | awk -F'\t' -v y=$y 'substr($3,1,4)==y && !s[$1]++ {print $1"\t"$3"\t"$5; if (++n==4000) exit}' | shuf -n 5; done > ids.txt || true
-          while IFS=$'\t' read -r id added sent; do line="$id $added $sent"; for y in $(echo ${added:0:4} ${sent:0:4} | tr ' ' '\n' | sort -u); do for k in MC-$id-0001 MC-$id-9999 SB-$id-0001 SB-$id-9999 SB-$id-0002; do c=$(curl -sI -m 10 -o /dev/null -w '%{http_code}' https://static.nhtsa.gov/odi/tsbs/$y/$k.pdf); [ "$c" = 200 ] && line="$line $y/$k"; done; done; echo "$line"; done < ids.txt > links.txt || true
-          curl -sS -m 30 -D - -H "Origin: https://willetruck.com" "https://api.nhtsa.gov/safetyIssues/byNhtsaId?nhtsaId=10201598" | grep -iv cookie | cut -c1-4000 >> links.txt || true
+          for id in 627058 10019063 10033166 10052701 10060638 10110038 10155161 10214123 11029965; do echo "== $id"; curl -sS -m 30 -D h.txt -H "Origin: https://yhr10a-g7.myshopify.com" "https://api.nhtsa.gov/safetyIssues/byNhtsaId?nhtsaId=$id" | jq -c '.results[].manufacturerCommunications[]? | {nhtsaIdNumber, associatedDocuments}'; grep -i allow-origin h.txt; done > links.txt || true
           mv log.txt links.txt out/ && cd out && git init -q -b research-preview && git add . && git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Test data" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-preview
