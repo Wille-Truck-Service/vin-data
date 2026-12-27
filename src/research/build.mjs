@@ -5,8 +5,9 @@
    research/v1/about.json            when it was built and how much is in it
    research/v1/<MAKE>/index.json     the vehicles we have, with their first and last year
    research/v1/<MAKE>/<MODEL>.json   recalls, investigations, ratings, and complaints counted by year
-   research/v1/<MAKE>/<MODEL>/b.json bulletins
-   research/v1/<MAKE>/<MODEL>/c2017.json  what owners wrote, newest first
+   research/v1/<MAKE>/<MODEL>/b.json.gz bulletins
+   research/v1/<MAKE>/<MODEL>/c2017.json.gz  what owners wrote, newest first
+   The big ones are stored compressed, or they'd be over GitHub's 1 GB for a site; the page unpacks them.
 
    Never published: VINs, cities, dealers. NHTSA leaves out names; phone numbers and VINs in the text are blanked here. */
 import { createReadStream, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import { nameOf, slug } from './names.mjs';
 import { SYMPTOMS, symptomsIn } from './symptoms.mjs';
 
 const [, , IN, OUT, ONLY = ''] = process.argv;
-const STORIES = 400; // complaints kept per model year, newest first; every one is counted
+const STORIES = 1000; // complaints kept per model year, newest first; every one is counted
 const only = new Set(ONLY.split(',').filter(Boolean));
 const files = readdirSync(IN, { recursive: true }).map(String).filter((name) => /\.(txt|csv)$/i.test(name));
 const pick = (words) => files.filter((name) => words.test(name.split('/').pop())).sort().map((name) => join(IN, name));
@@ -194,18 +195,19 @@ const slim = (one) => Object.fromEntries(Object.entries(one).filter(([, value]) 
 rmSync(join(OUT, 'research'), { recursive: true, force: true });
 const root = join(OUT, 'research/v1');
 mkdirSync(root, { recursive: true });
-const size = { files: 0, bytes: 0, packed: 0, main: 0, bulletins: 0, stories: 0 };
+const size = { files: 0, bytes: 0, main: 0, bulletins: 0, stories: 0 };
 const biggest = [];
 const write = (kind, path, value) => {
   const json = JSON.stringify(value);
   size.files += 1;
-  size.bytes += json.length;
-  size[kind] += json.length;
-  if (json.length > 1.5e6) biggest.push([gzipSync(json).length, json.length, path]);
+  const packed = path.endsWith('.gz') ? gzipSync(json, { level: 9 }) : json;
+  size.bytes += packed.length;
+  size[kind] += packed.length;
+  if (packed.length > 1e5 && packed !== json) biggest.push([packed.length, json.length, path]);
   const make = path.split('/')[0];
   if (only.size && path.includes('/') && !only.has(make)) return;
   mkdirSync(join(root, path, '..'), { recursive: true });
-  writeFileSync(join(root, path), json);
+  writeFileSync(join(root, path), packed);
 };
 
 const makes = new Map();
@@ -243,7 +245,7 @@ for (const v of vehicles.values()) {
     for (const name of Object.keys(total.signs)) total.signs[name][1] = middle(miles[name] || []);
     complaints[year] = total;
     stories.sort(newestFirst);
-    write('stories', `${folder}/${file}/c${year}.json`, stories.slice(0, STORIES));
+    write('stories', `${folder}/${file}/c${year}.json.gz`, stories.slice(0, STORIES));
   }
   // Each text once; many bulletins are the same notice sent again
   const texts = new Map();
@@ -257,7 +259,7 @@ for (const v of vehicles.values()) {
   });
   const about = {};
   for (const one of bulletins) for (const year of one.y || []) about[year] = (about[year] || 0) + 1;
-  if (bulletins.length) write('bulletins', `${folder}/${file}/b.json`, { list: bulletins, texts: [...texts.keys()] });
+  if (bulletins.length) write('bulletins', `${folder}/${file}/b.json.gz`, { list: bulletins, texts: [...texts.keys()] });
   write('main', `${folder}/${file}.json`, { make: v.make, model: v.model, names: listed(v.names), years: [years[0], years.at(-1)], recalls, inv, complaints, bulletins: about, ratings: Object.fromEntries(v.ratings) });
 }
 for (const [folder, { make, models }] of makes) write('main', `${folder}/index.json`, { make, models });
