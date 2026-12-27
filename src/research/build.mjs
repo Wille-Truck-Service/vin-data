@@ -44,7 +44,7 @@ const vehicles = new Map();
 const at = (rawMake, rawModel) => {
   const { make, model } = nameOf(rawMake, rawModel);
   if (!make || !model) return null;
-  const id = `${make}\t${model}`;
+  const id = `${slug(make)}/${slug(model)}`; // "7-SERIES" and "7 SERIES" are one
   if (!vehicles.has(id)) vehicles.set(id, { make, model, names: new Set(), years: new Set(), recalls: new Map(), bulletins: new Map(), inv: new Map(), cars: new Map(), ratings: new Map() });
   const vehicle = vehicles.get(id);
   vehicle.names.add(keep(rawModel).toUpperCase());
@@ -265,10 +265,13 @@ for (const [folder, { make, models }] of makes) write('main', `${folder}/index.j
 const about = {
   built: new Date().toISOString(), newest,
   counts: Object.fromEntries(Object.entries(counts).map(([name, set]) => [name, set.size])),
-  makes: makes.size, vehicles: vehicles.size, symptoms: SYMPTOMS.map(([id, name]) => [id, name]),
+  makes: makes.size, vehicles: [...makes.values()].reduce((sum, { models }) => sum + Object.keys(models).length, 0), symptoms: SYMPTOMS.map(([id, name]) => [id, name]),
 };
 write('main', 'about.json', about);
-write('main', 'makes.json', [...makes.keys()].sort());
+write('main', 'makes.json', Object.fromEntries([...makes].sort(([a], [b]) => (a < b ? -1 : 1)).map(([folder, { make, models }]) => {
+  const years = Object.values(models);
+  return [folder, [make, Math.min(...years.map(([, first]) => first)), Math.max(...years.map(([, , last]) => last))]];
+})));
 console.log(JSON.stringify(about, null, 1));
 console.log(Object.fromEntries(Object.entries(size).map(([name, n]) => [name, name === 'files' ? n : `${(n / 1e6).toFixed(0)} MB`])));
 console.log('largest:', biggest.sort((a, b) => b[0] - a[0]).slice(0, 15).map(([z, n, path]) => `${path} ${(z / 1e3).toFixed(0)}k of ${(n / 1e6).toFixed(1)}M`).join('\n'));
