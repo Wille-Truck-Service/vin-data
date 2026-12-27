@@ -1,0 +1,51 @@
+name: Probe NHTSA files (temporary)
+on:
+  push:
+    branches: [research]
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - shell: bash
+        run: |
+          set -uo pipefail
+          B=https://static.nhtsa.gov/odi/ffdd; mkdir -p out z; g(){ curl -fsSL --retry 3 --max-time 900 -o "$2" "$1" || echo "FAILED $1" >> out/log.txt; }
+          for f in tsbs/TSBS rcl/RCL cmpl/CMPL inv/INV rcl/RCL_Qtrly_Rpts rcl/RCL_Annual_Rpts; do g $B/$f.txt out/$(basename $f).txt; done
+          g https://static.nhtsa.gov/nhtsa/downloads/Safercar/Safercar_data.csv z/safercar.csv
+          g $B/rcl/FLAT_RCL_POST_2010.zip z/rcl2.zip & g $B/rcl/FLAT_RCL_PRE_2010.zip z/rcl1.zip & g $B/inv/FLAT_INV.zip z/inv.zip & g $B/rcl/FLAT_RCL_Qrtly_Rpts.zip z/q.zip & g $B/rcl/FLAT_RCL_Annual_Rpts.zip z/an.zip &
+          g $B/cmpl/FLAT_CMPL.zip z/cmpl.zip &
+          for y in 1995-1999 2000-2004 2005-2009 2010-2014 2015-2019 2020-2024 2025-2026; do g $B/tsbs/TSBS_RECEIVED_$y.zip z/tsb-$y.zip & g $B/tsbs/MFR_COMMS_RECEIVED_$y.zip z/mc-$y.zip & done; wait
+          for f in z/*.zip; do d=z/$(basename $f .zip); mkdir -p $d; unzip -q -o $f -d $d; done
+          ls -lR z >> out/log.txt; find z -type f -not -name '*.zip' -exec sh -c 'echo "$(wc -l < "$1") $1"' _ {} \; >> out/log.txt
+          find z -type f -not -name '*.zip' | while read f; do echo "=== $f"; file "$f"; head -c 2500 "$f"; echo; done > out/heads.txt
+          T=$(find z/tsb-2020-2024 z/tsb-2015-2019 z/tsb-2005-2009 -type f)
+          for f in $T; do echo "== $f"; grep -aiP "\tF-250" $f | shuf -n 12 --random-source=<(yes); done > out/tsb-f250.txt
+          grep -ahP "\tF-250[^\t]*\t2017\t" z/rcl2/* | shuf -n 8 --random-source=<(yes) > out/rcl-f250.txt
+          grep -ahP "\tF-250[^\t]*\t2017\t" z/cmpl/* | shuf -n 8 --random-source=<(yes) | cut -f1-14,16-51 > out/cmpl-f250.txt
+          grep -ahP "\tF-250[^\t]*\t" z/inv/* | shuf -n 5 --random-source=<(yes) > out/inv-f250.txt
+          python3 - <<'P'
+          import glob,collections
+          def rows(p):
+              for l in open(p,encoding='cp1252',errors='replace',newline='\n'): yield l.rstrip('\r\n').split('\t')
+          cols={'rcl':(2,3,4),'cmpl':(3,4,5),'inv':(1,2,3)}
+          want={'FORD','RAM','DODGE','CHEVROLET','GMC','ISUZU','FREIGHTLINER','INTERNATIONAL'}
+          c=collections.Counter()
+          for k,ps in {'rcl':glob.glob('z/rcl[12]/*'),'cmpl':glob.glob('z/cmpl/*'),'inv':glob.glob('z/inv/*')}.items():
+              for p in ps:
+                  for r in rows(p):
+                      try: m,n,y=[r[i].strip() for i in cols[k]]
+                      except IndexError: continue
+                      if m.upper() in want: c[k,m,n]+=1
+          for p in glob.glob('z/tsb-*/*'):
+              for r in rows(p):
+                  for i in range(5,min(len(r)-2,11)):
+                      if r[i].strip().upper() in want: c['tsb%d'%i,r[i].strip(),r[i+1].strip()]+=1; break
+          open('out/models.tsv','w').write('\n'.join('\t'.join(map(str,(*k,v))) for k,v in sorted(c.items())))
+          P
+          for u in "https://api.nhtsa.gov/recalls/recallsByVehicle?make=ford&model=f-250&modelYear=2017" "https://api.nhtsa.gov/SafetyRatings/modelyear/2020/make/ford/model/f-250"; do echo "== $u"; curl -sS -m 30 -D - -H "Origin: https://example.com" "$u" | head -c 2500; echo; done > out/api.txt 2>&1
+          head -c 6000 z/safercar.csv > out/safercar-head.txt; grep -ai "f-250\|2500" z/safercar.csv | cut -c1-900 | tail -8 >> out/safercar-head.txt
+          cd out && git init -q -b research-preview && git add . && git -c user.name=probe -c user.email=actions@github.com commit -qm probe && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" research-preview
