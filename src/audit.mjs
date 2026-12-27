@@ -67,6 +67,14 @@ await step('Daily check is running', async () => {
   else good('Daily check is running', `Last ran ${last.slice(0, 10)}`);
 });
 
+await step('Research files are fresh', async () => {
+  const answer = await fetch(new URL('../research/v1/about.json', SITE), { signal: AbortSignal.timeout(90000) });
+  if (answer.status === 404) return aside('Research files are fresh', 'Not published yet');
+  const { built, counts } = await answer.json();
+  if (Date.now() - new Date(built) > 3 * 86400000) return look('Research files are fresh', `Last made ${built.slice(0, 10)}`);
+  return good('Research files are fresh', `Made ${built.slice(0, 10)}, with ${counts.recalls.toLocaleString('en-US')} recalls and ${counts.complaints.toLocaleString('en-US')} complaints`);
+});
+
 await step("NHTSA's decode rules", async () => {
   const hash = createHash('sha256').update(readFileSync('reference/nhtsa-decode.sql', 'utf8').replace(/\s/g, '')).digest('hex');
   if (!about.rules) aside("NHTSA's decode rules", 'Checked from the next rebuild on');

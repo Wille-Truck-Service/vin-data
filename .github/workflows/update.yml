@@ -23,6 +23,8 @@ concurrency:
 
 env:
   SITE: https://wille-truck-service.github.io/vin-data/v1/about.json
+  RESEARCH: https://wille-truck-service.github.io/vin-data/research/v1/about.json
+  KEPT: https://wille-truck-service.github.io/vin-data/vin-files.tar.gz
 
 jobs:
   look:
@@ -48,6 +50,8 @@ jobs:
           have=$(curl -fsS --retry 3 --max-time 30 "$SITE" | jq -r '.month + " " + .stamp' || echo nothing)
           build=false
           if [ "$ASKED" = true ] || [ "$have" != "$month $stamp" ]; then build=true; fi
+          # The whole site is replaced each time, so an unchanged VIN part is put back from its own archive
+          curl -fsSI --retry 3 --max-time 30 "$KEPT" > /dev/null || build=true
           { echo "month=$month"; echo "stamp=$stamp"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
           { echo "NHTSA has: $month ($stamp)"; echo; echo "We have: $have"; echo; echo "Rebuild: $build"; } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the daily check switched on
@@ -60,7 +64,7 @@ jobs:
           gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/audit.yml/enable"
 
   build:
-    name: Build and check against NHTSA
+    name: Build the VIN files and check them against NHTSA
     needs: look
     if: needs.look.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -97,6 +101,62 @@ jobs:
           before=$(curl -fsS --retry 3 --max-time 30 "$SITE" | jq .makers || echo 0)
           echo "Manufacturers: $now (was $before)" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$now" -ge 13000 ] && [ $((now * 100)) -ge $((before * 98)) ]
+      - run: tar -czf vin-files.tar.gz -C site .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vin-files
+          path: vin-files.tar.gz
+          compression-level: 0
+          retention-days: 3
+
+  research:
+    name: Build the recall, bulletin and complaint files
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - run: node test/research.mjs
+      - name: Download NHTSA's files
+        run: bash scripts/research-files.sh nhtsa
+      - name: Split them into files for each vehicle
+        run: node --max-old-space-size=13000 src/research/build.mjs nhtsa site
+      - name: Make sure nothing went missing
+        shell: bash
+        run: |
+          curl -fsS --retry 3 --max-time 30 "$RESEARCH" > before.json || echo '{}' > before.json
+          node src/research/check.mjs site before.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: tar -cf research.tar -C site research
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research
+          path: research.tar
+          compression-level: 0
+          retention-days: 3
+
+  together:
+    name: Put the site together
+    needs: [look, build, research]
+    # The VIN files are only built when NHTSA has new ones
+    if: ${{ !cancelled() && needs.look.result == 'success' && needs.research.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: '{vin-files,research}'
+          merge-multiple: true
+      - shell: bash
+        run: |
+          [ -f vin-files.tar.gz ] || curl -fsS --retry 4 --max-time 300 -o vin-files.tar.gz "$KEPT"
+          mkdir site
+          tar -xzf vin-files.tar.gz -C site
+          tar -xf research.tar -C site
+          cp vin-files.tar.gz site/
+          [ "$(jq .makers site/v1/about.json)" -ge 13000 ]
+          [ "$(ls site/v1 | wc -l)" -ge 13000 ]
+          size=$(du -sm --apparent-size site | cut -f1)
+          echo "The site: $size MB (GitHub allows 1,000)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$size" -lt 950 ]
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main'
         with:
@@ -104,10 +164,10 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: together
+    if: ${{ !cancelled() && needs.together.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     permissions:
       pages: write
       id-token: write
@@ -120,7 +180,7 @@ jobs:
 
   tell-us:
     name: Open an issue if it failed
-    needs: [look, build, publish]
+    needs: [look, build, research, together, publish]
     if: failure() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
