@@ -1,5 +1,6 @@
 /* The monthly audit. Checks the files the website is really using, from the outside:
-   against NHTSA's live lookup, against vehicles whose year is known, and against the website's own copy of the decoder.
+   against NHTSA's live lookup, against vehicles whose year is known, and against the website's own copies of the decoder
+   and of the vehicle names.
    node src/audit.mjs <report.md>   exits 1 if anything needs a look */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,6 +12,7 @@ const REPORT = process.argv[2] || 'report.md';
 const SITE = 'https://wille-truck-service.github.io/vin-data/v1/';
 const LIVE = 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVINValuesBatch/';
 const PAGES = ['https://willetruck.com/pages/isuzu', 'https://willetruck.com/pages/fleet-commercial'];
+const RESEARCH = 'https://willetruck.com/pages/research';
 const LEAST = 98; // % of VINs that must match on what customers see
 // Makers a truck shop sees most: pickups, medium and heavy trucks, trailers
 const SHOP = '1FT 1FD 1FC 1FV 3AK 3AL 1XK 1NK 2NK 3BK 1XP 1NP 2NP 3BP 3HS 3HA 1HT 1HS 4V4 4VZ 1M1 1M2 JAL 54D 4KL J8D 5PV JHB JLS 3C6 3C7 3D7 3D6 1D7 1D3 1GB 1GC 1GD 1GT 2GC 3GC 5SX 4UZ 1BA 4DR 1GR 1JJ 1UY 16V 4P5 1DW 13N 1TT 5HA 53N 7M5 4YM'.split(' ');
@@ -170,6 +172,19 @@ await step("Website's decoder", async () => {
     return;
   }
   aside("Website's decoder", "The VIN tool isn't on the live site yet, so there's nothing to compare");
+});
+
+await step("Website's vehicle names", async () => {
+  // The names file decides which NHTSA records a truck gets. A copy that differs would show recalls for the wrong one.
+  const ours = readFileSync('src/research/names.mjs', 'utf8').trim();
+  const html = await get(RESEARCH).then((response) => response.text()).catch(() => '');
+  const link = html.match(/src="([^"]*wts-research\.js[^"]*)"/);
+  if (!link) return aside("Website's vehicle names", "The Research page isn't on the live site yet, so there's nothing to compare");
+  const script = new URL(link[1].replaceAll('&amp;', '&'), RESEARCH);
+  const theirs = await (await get(new URL('wts-research-names.js', script).href)).text();
+  // The website's copy starts with a two-line note of its own
+  if (theirs.split('\n').slice(2).join('\n').trim() === ours) return good("Website's vehicle names", 'Same as the one tested here');
+  return look("Website's vehicle names", 'The copy on willetruck.com (wts-research-names.js) is different from src/research/names.mjs. The "My trucks" page has a third copy, in the Shop-assistant repo, which checks itself against this one');
 });
 
 const problems = results.filter(([kind]) => kind === 'look').length;
