@@ -23,7 +23,7 @@ On the 22nd, an audit checks the live site from the outside and adds the result 
 - **The files customers use.** About 1,500 VINs, half of them truck and trailer makers a shop sees, read from the published files and compared with NHTSA's live lookup.
 - **Vehicles we know.** Trucks and trailers in `test/known.txt` whose year and make are certain. This catches mistakes NHTSA makes too.
 - **NHTSA's rules.** Has NHTSA changed how it decodes since ours was written?
-- **The website's copy.** Is the decoder on willetruck.com still the one tested here?
+- **The website's copies.** Are the decoder and the vehicle names file on willetruck.com still the ones tested here?
 
 If something needs a look, it opens a separate issue. To run it by hand: **Actions → Monthly audit → Run workflow**.
 
